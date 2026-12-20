@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <meta charset="UTF-8">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: transparent;
+      font-family: "M PLUS Rounded 1c", "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+      user-select: none;
+    }
+
+    /* 全体ラッパー */
+    .overlay-wrapper {
+      width: 841.75px;
+      display: flex;
+      flex-direction: column;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+      background: rgba(18, 20, 30, 0.82);
+      backdrop-filter: blur(8px);
+      border: 2px solid rgba(255, 255, 255, 0.25);
+    }
+
+    /* スライドショー領域 */
+    .slideshow {
+      position: relative;
+      width: 841.75px;
+      height: 312.5px;
+    }
+
+    /* 各スライドページ */
+    .slide-page {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 841.75px;
+      height: 312.5px;
+      opacity: 0;
+      transform: translateY(6px) scale(0.99);
+      z-index: 0;
+      transition: opacity 0.55s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      display: grid;
+      gap: 6px;
+      padding: 8px;
+      background: linear-gradient(135deg, var(--page-bg, rgba(30, 32, 48, 0.9)), rgba(15, 17, 26, 0.92));
+      box-shadow: inset 0 0 18px var(--page-border, rgba(255, 51, 153, 0.4));
+    }
+
+    .slide-page.active {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      z-index: 1;
+    }
+
+    /* グリッド内の各カードセル（コンテナクエリ対応で見切れ防止） */
+    .grid-cell {
+      position: relative;
+      container-type: size;
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 8px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.94);
+      border: 2px solid var(--page-border, #ff3399);
+      box-shadow: 0 3px 6px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      overflow: hidden;
+      transition: background 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    /* 空きマス：本番時は透明 */
+    .grid-cell.is-empty {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      pointer-events: none;
+    }
+
+    /* デバッグモード（?debug=1）時のみ空きマスとセル番号を表示 */
+    body.debug-mode .grid-cell.is-empty {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px dashed rgba(255, 255, 255, 0.4);
+    }
+
+    .debug-pos {
+      display: none;
+      position: absolute;
+      bottom: 2px;
+      right: 5px;
+      font-size: 11px;
+      font-weight: 900;
+      color: rgba(255, 255, 255, 0.7);
+      background: rgba(0, 0, 0, 0.45);
+      padding: 0 4px;
+      border-radius: 4px;
+      z-index: 5;
+    }
+
+    body.debug-mode .debug-pos {
+      display: block;
+    }
+
+    /* 倍率連動中の強調カード（倍率2倍以上のとき発動） */
+    .grid-cell.is-boosted {
+      background: linear-gradient(135deg, #fffdf0 0%, #ffe88a 100%) !important;
+      border: 2px solid #ffaa00 !important;
+      box-shadow: 0 0 14px rgba(255, 187, 0, 0.85), inset 0 0 8px rgba(255, 215, 0, 0.55);
+    }
+
+    .boost-tag {
+      position: absolute;
+      top: 2px;
+      right: 3px;
+      background: linear-gradient(90deg, #ff2a5f, #ff8800);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 900;
+      line-height: 1.1;
+      padding: 1px 6px;
+      border-radius: 6px;
+      letter-spacing: 0.3px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.38);
+      z-index: 3;
+      white-space: nowrap;
+    }
+
+    /* コイン数バッジ（左上） */
+    .coin-badge {
+      position: absolute;
+      top: 2px;
+      left: 3px;
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      background: rgba(20, 22, 34, 0.82);
+      color: #ffd84d;
+      font-size: 11px;
+      font-weight: 900;
+      line-height: 1.15;
+      padding: 1px 5px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 216, 77, 0.55);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+      z-index: 3;
+      white-space: nowrap;
+    }
+
+    .coin-icon {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 35%, #fff5a8, #ffb700);
+      border: 1px solid #d48800;
+      flex-shrink: 0;
+    }
+
+    @keyframes floatIcon {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-2px); }
+    }
+
+    /* スマホ視認性重視のクッキリ縁取り */
+    .outlined-text {
+      paint-order: stroke fill;
+      -webkit-text-stroke: 2.5px rgba(255, 255, 255, 0.95);
+      text-shadow: 0 2px 3px rgba(0, 0, 0, 0.22);
+    }
+
+    /* 1. title タイプ */
+    .cell-title {
+      background: linear-gradient(135deg, #ffffff 0%, #eef0f6 100%);
+      font-size: clamp(16px, 36cqh, 26px);
+      font-weight: 900;
+      letter-spacing: 0.8px;
+      text-align: center;
+      line-height: 1.15;
+      white-space: pre-line;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.14);
+    }
+
+    /* 2. horizontal タイプ */
+    .cell-horizontal {
+      justify-content: space-between;
+      padding: 4px 10px;
+      gap: 6px;
+    }
+
+    .cell-horizontal .left-img {
+      height: min(82cqh, 58px);
+      width: auto;
+      max-width: 44%;
+      object-fit: contain;
+      flex-shrink: 0;
+      filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.28));
+      animation: floatIcon 3s ease-in-out infinite;
+    }
+
+    .cell-horizontal .right-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex: 1;
+      min-width: 0;
+      height: 100%;
+      line-height: 1.05;
+      gap: 1px;
+    }
+
+    .cell-horizontal .sub-img {
+      height: min(56cqh, 40px);
+      width: auto;
+      max-width: 100%;
+      object-fit: contain;
+      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.22));
+    }
+
+    .cell-horizontal .sub-img.only-img {
+      height: min(82cqh, 58px);
+    }
+
+    .cell-horizontal .sub-text {
+      font-size: clamp(13px, 26cqh, 19px);
+      font-weight: 900;
+      white-space: nowrap;
+    }
+
+    .cell-horizontal .big-text {
+      font-size: clamp(15px, 34cqh, 24px);
+      font-weight: 900;
+      letter-spacing: 0.4px;
+      text-align: center;
+      white-space: pre-line;
+      line-height: 1.1;
+    }
+
+    /* 3. vertical タイプ（コンテナ高さ基準で見切れを完全防止） */
+    .cell-vertical {
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      padding: 3px 4px;
+    }
+
+    .cell-vertical .top-img {
+      height: min(56cqh, 46px);
+      width: auto;
+      max-width: 90%;
+      object-fit: contain;
+      flex-shrink: 0;
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.25));
+      animation: floatIcon 3.2s ease-in-out infinite;
+    }
+
+    /* 画像2段＋テキストの3要素構成時は上画像を少し抑えて見切れ防止 */
+    .cell-vertical.has-triple .top-img {
+      height: min(44cqh, 38px);
+    }
+
+    .cell-vertical .bottom-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      min-height: 0;
+      gap: 1px;
+    }
+
+    .cell-vertical .bottom-img {
+      height: min(30cqh, 30px);
+      width: auto;
+      max-width: 90%;
+      object-fit: contain;
+      filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.2));
+    }
+
+    .cell-vertical .bottom-img.only-img {
+      height: min(44cqh, 42px);
+    }
+
+    .cell-vertical .bottom-text {
+      font-size: clamp(11px, 21cqh, 15px);
+      font-weight: 900;
+      line-height: 1.08;
+      text-align: center;
+      white-space: pre-line;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .cell-vertical .bottom-text.only-text {
+      font-size: clamp(13px, 25cqh, 17px);
+    }
+
+    /* 4. text_only タイプ */
+    .cell-text-only {
+      font-size: clamp(14px, 32cqh, 22px);
+      font-weight: 900;
+      text-align: center;
+      line-height: 1.22;
+      white-space: pre-line;
+    }
+
+    /* 5. panel_mission タイプ */
+    .cell-panel-mission {
+      flex-direction: column;
+      justify-content: flex-start;
+      align-items: center;
+      padding: 10px 22px;
+      gap: 8px;
+    }
+
+    .panel-title {
+      font-size: 21px;
+      font-weight: 900;
+      color: #fff;
+      background: linear-gradient(90deg, #ff3399, #ff6633);
+      padding: 2px 24px;
+      border-radius: 20px;
+      box-shadow: 0 2px 6px rgba(255, 51, 153, 0.4);
+      flex-shrink: 0;
+    }
+
+    .panel-body {
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1.45;
+      white-space: pre-line;
+      text-align: left;
+      width: 100%;
+      overflow: hidden;
+    }
+
+    /* 行数が多いパネルは自動で2段組にして見切れ防止 */
+    .panel-body.is-two-col {
+      column-count: 2;
+      column-gap: 24px;
+      font-size: 13.5px;
+      line-height: 1.4;
+    }
+
+    /* 下部ステータスバー */
+    .bottom-bar {
+      position: relative;
+      width: 841.75px;
+      height: 38px;
+      background: linear-gradient(90deg, #161824 0%, #25283d 50%, #161824 100%);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      border-top: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .progress-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      height: 3px;
+      width: 0%;
+      background: linear-gradient(90deg, #00f2fe, #ff3399, #ffaa00);
+    }
+
+    @keyframes progressFill {
+      0% { width: 0%; }
+      100% { width: 100%; }
+    }
+
+    .progress-bar.running {
+      animation: progressFill var(--slide-duration, 15s) linear forwards;
+    }
+
+    .mode-pill {
+      font-size: 12px;
+      font-weight: 900;
+      color: #cbd5e0;
+      background: rgba(255, 255, 255, 0.1);
+      padding: 3px 10px;
+      border-radius: 12px;
+      letter-spacing: 0.5px;
+    }
+
+    .caption {
+      font-size: 20px;
+      font-weight: 900;
+      color: #fff;
+      text-shadow: 0 0 10px rgba(255, 51, 153, 0.9), 0 2px 4px rgba(0, 0, 0, 0.8);
+      letter-spacing: 1px;
+    }
+
+    .caption.is-high-mag {
+      color: #ffd700;
+      text-shadow: 0 0 12px rgba(255, 170, 0, 0.95), 0 2px 4px rgba(0, 0, 0, 0.9);
+    }
+
+    @keyframes fadeInScale {
+      0% { opacity: 0; transform: scale(0.85); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+
+    .caption.animate {
+      animation: fadeInScale 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .page-dots {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.25);
+      transition: all 0.3s ease;
+    }
+
+    .dot.active {
+      width: 20px;
+      border-radius: 4px;
+      background: #ff3399;
+      box-shadow: 0 0 8px #ff3399;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="overlay-wrapper">
+    <div id="slideshow" class="slideshow"></div>
+
+    <div class="bottom-bar">
+      <div id="progressBar" class="progress-bar"></div>
+      <div id="modeBadge" class="mode-pill">MODE: Bedrock</div>
+      <div id="caption" class="caption">現在の倍率：1倍</div>
+      <div id="pageDots" class="page-dots"></div>
+    </div>
+  </div>
+
+  <script>
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbxB4jbsFRPnpsx_ExhODHNiv7H6Vn1h_PiftLBeme_3N42PmtalyKGTr0sICnjIPbVS/exec";
+
+    // URLパラメータオプション（例: index.html?debug=1&coins=0&interval=12）
+    const params = new URLSearchParams(window.location.search);
+    const IS_DEBUG = params.get("debug") === "1";
+    const SHOW_COINS = params.get("coins") !== "0";
+    const SLIDE_INTERVAL_SEC = Math.max(3, Number(params.get("interval")) || 15);
+    const POLL_INTERVAL_MS = 3000;
+
+    if (IS_DEBUG) {
+      document.body.classList.add("debug-mode");
+    }
+    document.documentElement.style.setProperty("--slide-duration", `${SLIDE_INTERVAL_SEC}s`);
+
+    let currentLayoutSignature = "";
+    let currentMagnification = 1;
+    let slideElements = [];
+    let dotElements = [];
+    let currentIndex = 0;
+    let slideTimer = null;
+
+    const slideshowEl = document.getElementById("slideshow");
+    const captionEl = document.getElementById("caption");
+    const modeBadgeEl = document.getElementById("modeBadge");
+    const pageDotsEl = document.getElementById("pageDots");
+    const progressBarEl = document.getElementById("progressBar");
+
+    // 数値掛け算ヘルパー（カンマ区切り・小数対応）
+    function multiplyNumString(numStr, mag) {
+      const hasComma = numStr.includes(",");
+      const raw = parseFloat(numStr.replace(/,/g, ""));
+      if (isNaN(raw)) return numStr;
+      const val = Number((raw * mag).toFixed(4));
+      return hasComma ? val.toLocaleString("en-US") : String(val);
+    }
+
+    // テキスト倍率変換（{数値} 指定があればそれを優先、なければ最初の数値を掛け算）
+    function formatDisplayText(rawText, scaleWithMag, magnification) {
+      const str = (rawText !== null && rawText !== undefined) ? String(rawText) : "";
+      if (!str) return "";
+      const isBoosted = scaleWithMag && magnification > 1;
+      const hasBraces = /\{\s*\d[\d,]*(?:\.\d+)?\s*\}/.test(str);
+
+      if (hasBraces) {
+        return str.replace(/\{\s*(\d[\d,]*(?:\.\d+)?)\s*\}/g, (_, numStr) => {
+          return isBoosted ? multiplyNumString(numStr, magnification) : numStr;
+        });
+      }
+      if (isBoosted) {
+        return str.replace(/(\d[\d,]*(?:\.\d+)?)/, (match) => multiplyNumString(match, magnification));
+      }
+      return str;
+    }
+
+    // 画像要素生成（読み込み失敗時は自動非表示）
+    function createSafeImg(src, className) {
+      const img = document.createElement("img");
+      img.className = className;
+      img.src = src;
+      img.onerror = function() {
+        this.style.display = "none";
+      };
+      return img;
+    }
+
+    // プログレスバーをスライド切替に毎回同期してリスタート
+    function restartProgressBar() {
+      progressBarEl.classList.remove("running");
+      progressBarEl.style.width = "0%";
+      if (slideElements.length <= 1) return;
+      void progressBarEl.offsetWidth;
+      progressBarEl.classList.add("running");
+    }
+
+    function resetAndStartSlideTimer() {
+      if (slideTimer) {
+        clearInterval(slideTimer);
+        slideTimer = null;
+      }
+
+      if (slideElements.length <= 1) {
+        restartProgressBar();
+        return;
+      }
+
+      restartProgressBar();
+
+      slideTimer = setInterval(() => {
+        slideElements[currentIndex].classList.remove("active");
+        if (dotElements[currentIndex]) dotElements[currentIndex].classList.remove("active");
+
+        currentIndex = (currentIndex + 1) % slideElements.length;
+
+        slideElements[currentIndex].classList.add("active");
+        if (dotElements[currentIndex]) dotElements[currentIndex].classList.add("active");
+
+        restartProgressBar();
+      }, SLIDE_INTERVAL_SEC * 1000);
+    }
+
+    // setTimeoutによる重複しないポーリングループ
+    async function pollLoop() {
+      try {
+        await fetchAndUpdate();
+      } finally {
+        setTimeout(pollLoop, POLL_INTERVAL_MS);
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      pollLoop();
+    });
+
+    async function fetchAndUpdate() {
+      try {
+        const fetchUrl = IS_DEBUG ? `${GAS_URL}?nocache=1` : GAS_URL;
+        const response = await fetch(fetchUrl, { method: "GET" });
+        const data = await response.json();
+        if (data.result !== "OK") return;
+
+        const mag = Number(data.magnification) || 1;
+        modeBadgeEl.textContent = "MODE: " + data.type;
+        updateCaption("現在の倍率：" + mag + "倍", mag);
+
+        // レイアウト構造のみを比較（倍率変化だけでスライドをリセットしない）
+        const nextLayoutSignature = JSON.stringify({
+          type: data.type,
+          pages: data.pages
+        });
+
+        if (nextLayoutSignature !== currentLayoutSignature) {
+          currentLayoutSignature = nextLayoutSignature;
+          currentMagnification = mag;
+          renderSlides(data.pages || [], mag);
+        } else if (mag !== currentMagnification) {
+          currentMagnification = mag;
+          updateMagnificationUI(mag);
+        }
+      } catch (err) {
+        console.error("GAS取得エラー:", err);
+      }
+    }
+
+    // 倍率変更時の差分更新（スライドを維持したまま数値・発光枠だけ切り替え）
+    function updateMagnificationUI(magnification) {
+      const cells = slideshowEl.querySelectorAll('.grid-cell[data-scale-with-mag="true"]');
+      cells.forEach(cellEl => {
+        const isBoosted = magnification > 1;
+        cellEl.classList.toggle("is-boosted", isBoosted);
+
+        let badge = cellEl.querySelector(".boost-tag");
+        if (isBoosted) {
+          if (!badge) {
+            badge = document.createElement("div");
+            badge.className = "boost-tag";
+            cellEl.appendChild(badge);
+          }
+          badge.textContent = `${magnification}倍中!`;
+        } else if (badge) {
+          badge.remove();
+        }
+
+        const textEl = cellEl.querySelector(".js-dynamic-text");
+        if (textEl) {
+          const rawText = textEl.dataset.rawText || "";
+          textEl.textContent = formatDisplayText(rawText, true, magnification);
+        }
+      });
+    }
+
+    function renderSlides(pages, magnification) {
+      slideshowEl.innerHTML = "";
+      pageDotsEl.innerHTML = "";
+      slideElements = [];
+      dotElements = [];
+
+      if (pages.length === 0) {
+        resetAndStartSlideTimer();
+        return;
+      }
+      if (currentIndex >= pages.length) currentIndex = 0;
+
+      pages.forEach((page, pageIdx) => {
+        const dot = document.createElement("div");
+        dot.className = "dot" + (pageIdx === currentIndex ? " active" : "");
+        pageDotsEl.appendChild(dot);
+        dotElements.push(dot);
+
+        const pageDiv = document.createElement("div");
+        pageDiv.className = "slide-page" + (pageIdx === currentIndex ? " active" : "");
+        pageDiv.style.setProperty("--page-bg", page.bgColor);
+        pageDiv.style.setProperty("--page-border", page.borderColor);
+        pageDiv.style.gridTemplateColumns = `repeat(${page.cols}, minmax(0, 1fr))`;
+        pageDiv.style.gridTemplateRows = `repeat(${page.rows}, minmax(0, 1fr))`;
+
+        const occupied = new Set();
+
+        page.cells.forEach(cell => {
+          const startIdx = cell.pos - 1;
+          const startRow = Math.floor(startIdx / page.cols) + 1;
+          const startCol = (startIdx % page.cols) + 1;
+
+          for (let r = 0; r < cell.rowSpan; r++) {
+            for (let c = 0; c < cell.colSpan; c++) {
+              occupied.add(`${startRow + r}_${startCol + c}`);
+            }
+          }
+
+          const cellDiv = createCellElement(cell, page.borderColor, startRow, startCol, magnification);
+          pageDiv.appendChild(cellDiv);
+        });
+
+        for (let r = 1; r <= page.rows; r++) {
+          for (let c = 1; c <= page.cols; c++) {
+            if (!occupied.has(`${r}_${c}`)) {
+              const emptyDiv = document.createElement("div");
+              emptyDiv.className = "grid-cell is-empty";
+              emptyDiv.style.gridRow = `${r} / span 1`;
+              emptyDiv.style.gridColumn = `${c} / span 1`;
+              if (IS_DEBUG) {
+                const posNum = (r - 1) * page.cols + c;
+                const numEl = document.createElement("div");
+                numEl.className = "debug-pos";
+                numEl.textContent = `#${posNum}`;
+                emptyDiv.appendChild(numEl);
+              }
+              pageDiv.appendChild(emptyDiv);
+            }
+          }
+        }
+
+        slideshowEl.appendChild(pageDiv);
+        slideElements.push(pageDiv);
+      });
+
+      resetAndStartSlideTimer();
+    }
+
+    function createCellElement(cell, borderColor, row, col, magnification) {
+      const div = document.createElement("div");
+      div.className = "grid-cell";
+      div.style.borderColor = borderColor;
+      div.style.gridRow = `${row} / span ${cell.rowSpan}`;
+      div.style.gridColumn = `${col} / span ${cell.colSpan}`;
+      div.dataset.scaleWithMag = cell.scaleWithMag ? "true" : "false";
+      if (cell.cellBgColor) div.style.background = cell.cellBgColor;
+
+      const rawText = (cell.text !== null && cell.text !== undefined) ? String(cell.text) : "";
+      const displayText = formatDisplayText(rawText, cell.scaleWithMag, magnification);
+      const isBoosted = cell.scaleWithMag && magnification > 1;
+
+      if (isBoosted) {
+        div.classList.add("is-boosted");
+        const badge = document.createElement("div");
+        badge.className = "boost-tag";
+        badge.textContent = `${magnification}倍中!`;
+        div.appendChild(badge);
+      }
+
+      // ギフトセルかつコイン数ありの場合、左上にコインバッジ表示
+      const isGiftCell = (cell.cellType === "horizontal" || cell.cellType === "vertical");
+      if (SHOW_COINS && isGiftCell && Number(cell.coins) > 0) {
+        const coinBadge = document.createElement("div");
+        coinBadge.className = "coin-badge";
+        const coinIcon = document.createElement("span");
+        coinIcon.className = "coin-icon";
+        coinBadge.appendChild(coinIcon);
+        coinBadge.appendChild(document.createTextNode(Number(cell.coins).toLocaleString("en-US")));
+        div.appendChild(coinBadge);
+      }
+
+      // デバッグモード時はセル番号も小さく表示
+      if (IS_DEBUG) {
+        const numEl = document.createElement("div");
+        numEl.className = "debug-pos";
+        numEl.textContent = `#${cell.pos}`;
+        div.appendChild(numEl);
+      }
+
+      const hasSubImg = Boolean(cell.subImg && cell.subImg.trim() !== "");
+      const hasText = Boolean(displayText && displayText.trim() !== "");
+
+      if (cell.cellType === "title") {
+        div.classList.add("cell-title");
+        const span = document.createElement("span");
+        span.className = "js-dynamic-text";
+        span.style.color = cell.textColor;
+        const rawTitle = cell.label || rawText;
+        span.dataset.rawText = rawTitle;
+        span.textContent = formatDisplayText(rawTitle, cell.scaleWithMag, magnification);
+        div.appendChild(span);
+
+      } else if (cell.cellType === "horizontal") {
+        div.classList.add("cell-horizontal");
+
+        if (cell.imgUrl) {
+          div.appendChild(createSafeImg(cell.imgUrl, "left-img"));
+        }
+
+        if (hasSubImg || hasText) {
+          const rightBox = document.createElement("div");
+          rightBox.className = "right-box";
+
+          if (hasSubImg && hasText) {
+            rightBox.appendChild(createSafeImg(cell.subImg, "sub-img"));
+
+            const subText = document.createElement("div");
+            subText.className = "sub-text outlined-text js-dynamic-text";
+            subText.style.color = cell.textColor;
+            subText.dataset.rawText = rawText;
+            subText.textContent = displayText;
+            rightBox.appendChild(subText);
+
+          } else if (hasSubImg) {
+            rightBox.appendChild(createSafeImg(cell.subImg, "sub-img only-img"));
+
+          } else if (hasText) {
+            const bigText = document.createElement("div");
+            bigText.className = "big-text outlined-text js-dynamic-text";
+            bigText.style.color = cell.textColor;
+            bigText.dataset.rawText = rawText;
+            bigText.textContent = displayText;
+            rightBox.appendChild(bigText);
+          }
+
+          div.appendChild(rightBox);
+        }
+
+      } else if (cell.cellType === "vertical") {
+        div.classList.add("cell-vertical");
+        if (cell.imgUrl && hasSubImg && hasText) {
+          div.classList.add("has-triple");
+        }
+
+        if (cell.imgUrl) {
+          div.appendChild(createSafeImg(cell.imgUrl, "top-img"));
+        }
+
+        if (hasSubImg || hasText) {
+          const bottomBox = document.createElement("div");
+          bottomBox.className = "bottom-box";
+
+          if (hasSubImg && hasText) {
+            bottomBox.appendChild(createSafeImg(cell.subImg, "bottom-img"));
+
+            const bottomText = document.createElement("div");
+            bottomText.className = "bottom-text outlined-text js-dynamic-text";
+            bottomText.style.color = cell.textColor;
+            bottomText.dataset.rawText = rawText;
+            bottomText.textContent = displayText;
+            bottomBox.appendChild(bottomText);
+
+          } else if (hasSubImg) {
+            bottomBox.appendChild(createSafeImg(cell.subImg, "bottom-img only-img"));
+
+          } else if (hasText) {
+            const bottomText = document.createElement("div");
+            bottomText.className = "bottom-text only-text outlined-text js-dynamic-text";
+            bottomText.style.color = cell.textColor;
+            bottomText.dataset.rawText = rawText;
+            bottomText.textContent = displayText;
+            bottomBox.appendChild(bottomText);
+          }
+
+          div.appendChild(bottomBox);
+        }
+
+      } else if (cell.cellType === "text_only") {
+        div.classList.add("cell-text-only");
+        const span = document.createElement("span");
+        span.className = "outlined-text js-dynamic-text";
+        span.style.color = cell.textColor;
+        const rawVal = rawText || cell.label;
+        span.dataset.rawText = rawVal;
+        span.textContent = formatDisplayText(rawVal, cell.scaleWithMag, magnification);
+        div.appendChild(span);
+
+      } else if (cell.cellType === "panel_mission") {
+        div.classList.add("cell-panel-mission");
+        const title = document.createElement("div");
+        title.className = "panel-title";
+        title.textContent = cell.label;
+        div.appendChild(title);
+
+        const body = document.createElement("div");
+        body.className = "panel-body js-dynamic-text";
+        body.style.color = cell.textColor;
+        body.dataset.rawText = rawText;
+        body.textContent = displayText;
+
+        // 6行以上ある場合は自動で2段組レイアウトに切り替え
+        if (displayText.split(/\r?\n/).length >= 6) {
+          body.classList.add("is-two-col");
+        }
+        div.appendChild(body);
+      }
+
+      return div;
+    }
+
+    function updateCaption(newText, mag) {
+      captionEl.classList.toggle("is-high-mag", mag > 1);
+
+      if (captionEl.innerText !== newText) {
+        captionEl.innerText = newText;
+        captionEl.classList.remove("animate");
+        void captionEl.offsetWidth;
+        captionEl.classList.add("animate");
+      }
+    }
+  </script>
+</body>
+
+</html>
