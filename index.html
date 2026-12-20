@@ -356,7 +356,7 @@
       line-height: 1.4;
     }
 
-    /* 下部ステータスバー */
+    /* 下部ステータスバー（倍率を完全中央・ドットを右端固定） */
     .bottom-bar {
       position: relative;
       width: 841.75px;
@@ -364,7 +364,7 @@
       background: linear-gradient(90deg, #161824 0%, #25283d 50%, #161824 100%);
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: center;
       padding: 0 18px;
       border-top: 1px solid rgba(255, 255, 255, 0.15);
     }
@@ -385,16 +385,6 @@
 
     .progress-bar.running {
       animation: progressFill var(--slide-duration, 15s) linear forwards;
-    }
-
-    .mode-pill {
-      font-size: 12px;
-      font-weight: 900;
-      color: #cbd5e0;
-      background: rgba(255, 255, 255, 0.1);
-      padding: 3px 10px;
-      border-radius: 12px;
-      letter-spacing: 0.5px;
     }
 
     .caption {
@@ -420,6 +410,8 @@
     }
 
     .page-dots {
+      position: absolute;
+      right: 18px;
       display: flex;
       gap: 6px;
       align-items: center;
@@ -448,7 +440,6 @@
 
     <div class="bottom-bar">
       <div id="progressBar" class="progress-bar"></div>
-      <div id="modeBadge" class="mode-pill">MODE: Bedrock</div>
       <div id="caption" class="caption">現在の倍率：1倍</div>
       <div id="pageDots" class="page-dots"></div>
     </div>
@@ -457,10 +448,10 @@
   <script>
     const GAS_URL = "https://script.google.com/macros/s/AKfycbxB4jbsFRPnpsx_ExhODHNiv7H6Vn1h_PiftLBeme_3N42PmtalyKGTr0sICnjIPbVS/exec";
 
-    // URLパラメータオプション（例: index.html?debug=1&coins=0&interval=12）
+    // URLパラメータオプション（例: index.html?debug=1&coins=1&interval=12）
     const params = new URLSearchParams(window.location.search);
     const IS_DEBUG = params.get("debug") === "1";
-    const SHOW_COINS = params.get("coins") !== "0";
+    const SHOW_COINS = params.get("coins") === "1" || params.get("coin") === "1";
     const SLIDE_INTERVAL_SEC = Math.max(3, Number(params.get("interval")) || 15);
     const POLL_INTERVAL_MS = 3000;
 
@@ -478,7 +469,6 @@
 
     const slideshowEl = document.getElementById("slideshow");
     const captionEl = document.getElementById("caption");
-    const modeBadgeEl = document.getElementById("modeBadge");
     const pageDotsEl = document.getElementById("pageDots");
     const progressBarEl = document.getElementById("progressBar");
 
@@ -576,7 +566,6 @@
         if (data.result !== "OK") return;
 
         const mag = Number(data.magnification) || 1;
-        modeBadgeEl.textContent = "MODE: " + data.type;
         updateCaption("現在の倍率：" + mag + "倍", mag);
 
         // レイアウト構造のみを比較（倍率変化だけでスライドをリセットしない）
